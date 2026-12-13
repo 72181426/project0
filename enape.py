@@ -10,6 +10,7 @@ DATA_PATH = (
     / "Lima Metropolitana.csv"
 )
 LABELS_PATH = DATA_PATH.with_name("etiquetas_variables.csv")
+PDF_PATH = Path(__file__).resolve().parent / "analisis_whoraT_por_ciudad.pdf"
 
 
 def main() -> None:
@@ -46,6 +47,58 @@ def _linear_quantile(sorted_values: list[float], probability: float) -> float:
     ) * fraction
 
 
+def _create_whoraT_pdf(rows: list[list[str]]) -> None:
+    import matplotlib.pyplot as plt
+
+    column_labels = [
+        "Ciudad",
+        "n válido",
+        "Vacíos (%)",
+        "Media",
+        "DE",
+        "Mediana",
+        "Q1-Q3",
+        "Rango",
+    ]
+    figure, axis = plt.subplots(figsize=(11.7, 8.3))
+    axis.axis("off")
+    figure.suptitle(
+        "Análisis descriptivo de whoraT por ciudad",
+        fontsize=15,
+        fontweight="bold",
+        y=0.97,
+    )
+    table = axis.table(
+        cellText=rows,
+        colLabels=column_labels,
+        cellLoc="center",
+        colLoc="center",
+        colWidths=[0.20, 0.08, 0.10, 0.09, 0.09, 0.10, 0.19, 0.15],
+        bbox=[0.015, 0.13, 0.97, 0.80],
+    )
+    table.auto_set_font_size(False)
+    table.set_fontsize(7.5)
+
+    for (row_index, _), cell in table.get_celld().items():
+        cell.set_edgecolor("#CBD5E1")
+        if row_index == 0:
+            cell.set_facecolor("#1F4E78")
+            cell.get_text().set_color("white")
+            cell.get_text().set_fontweight("bold")
+        else:
+            cell.set_facecolor("#EAF2F8" if row_index % 2 == 0 else "white")
+
+    figure.text(
+        0.02,
+        0.055,
+        "Fuente: EPEN 2026, Trimestre 3. Estadísticas no ponderadas; vacíos excluidos. "
+        "Q1 y Q3 calculados por interpolación lineal.",
+        fontsize=8,
+    )
+    figure.savefig(PDF_PATH, format="pdf")
+    plt.close(figure)
+
+
 def descriptive_whoraT_by_city() -> None:
     city_files = sorted(
         path
@@ -59,6 +112,7 @@ def descriptive_whoraT_by_city() -> None:
     print("| Ciudad | n válido | Vacíos (%) | Media | DE | Mediana | Q1-Q3 | Rango |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|")
 
+    table_rows: list[list[str]] = []
     for path in city_files:
         values: list[float] = []
         missing = 0
@@ -94,13 +148,23 @@ def descriptive_whoraT_by_city() -> None:
         standard_deviation = statistics.stdev(values) if len(values) > 1 else 0.0
         q1 = _linear_quantile(values, 0.25)
         q3 = _linear_quantile(values, 0.75)
+        row = [
+            path.stem,
+            str(len(values)),
+            f"{missing_percent:.2f}",
+            f"{statistics.mean(values):.2f}",
+            f"{standard_deviation:.2f}",
+            f"{statistics.median(values):.2f}",
+            f"{q1:.2f}-{q3:.2f}",
+            f"{values[0]:g}-{values[-1]:g}",
+        ]
+        table_rows.append(row)
         print(
-            f"| {path.stem} | {len(values)} | {missing_percent:.2f} "
-            f"| {statistics.mean(values):.2f} | {standard_deviation:.2f} "
-            f"| {statistics.median(values):.2f} | {q1:.2f}-{q3:.2f} "
-            f"| {values[0]:g}-{values[-1]:g} |"
+            "| " + " | ".join(row) + " |"
         )
 
+    _create_whoraT_pdf(table_rows)
+    print(f"\nPDF creado en: {PDF_PATH}")
 
 if __name__ == "__main__":
     main()
